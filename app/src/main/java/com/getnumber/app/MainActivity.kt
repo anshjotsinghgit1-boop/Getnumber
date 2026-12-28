@@ -62,12 +62,16 @@ class MainActivity : Activity() {
         }
         splash.addView(name)
         splash.addView(label("Your next number, made simple.", 14, muted, false))
+        val loading = ProgressBar(this).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(mint)
+        }
+        splash.addView(loading, LinearLayout.LayoutParams(34, 34).apply { topMargin = 34 })
         setContentView(splash)
         Handler(Looper.getMainLooper()).postDelayed({
             if (!isFinishing) {
                 if (prefs.contains("email")) showHome() else showAuth()
             }
-        }, 950)
+        }, 2200)
     }
 
     private fun rounded(color: Int, radius: Float, stroke: Int = Color.TRANSPARENT): GradientDrawable =
@@ -80,15 +84,15 @@ class MainActivity : Activity() {
     private fun base(eyebrow: String, title: String, subtitle: String) {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(22, 20, 22, 28)
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
+            setPadding(22, 24, 22, 30)
             setBackgroundColor(bg)
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(bg)
             isFillViewport = true
             clipToPadding = false
-            addView(root)
+            addView(root, ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT))
         }
         setContentView(scroll)
 
