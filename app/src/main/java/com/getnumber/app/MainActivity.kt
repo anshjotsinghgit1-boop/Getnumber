@@ -246,20 +246,27 @@ class MainActivity : Activity() {
     }
 
     private fun showConsent() {
-        base("CONTACT SELECTION", "Choose a contact.", "You stay in control. GetNumber will only use the contact you select.")
+        base("PRIVACY & PERMISSION", "Your contacts,\nyour choice.", "Please read how contact information is used before continuing.")
         val card = sectionCard()
-        card.addView(label("BEFORE YOU CONTINUE", 11, mint, true).apply { gravity = Gravity.START })
-        card.addView(label("The selected contact's name and phone number will be shared with the GetNumber administrator (@s1dh7) through our service so they can review your request.", 15, white, false).apply {
+        card.addView(label("CONTACT INFORMATION NOTICE", 11, mint, true).apply { gravity = Gravity.START })
+        card.addView(label("If you agree, GetNumber will let you choose contact details to include with your virtual-number request. The selected contact's name and phone number will be sent securely to our GetNumber service and made available to the administrator (@s1dh7) for review.", 15, white, false).apply {
             gravity = Gravity.START; setLineSpacing(4f, 1f); setPadding(0, 10, 0, 12)
         })
-        card.addView(label("Your entire address book is not uploaded. You can cancel without sharing anything.", 13, muted, false).apply { gravity = Gravity.START })
-        button("Select a contact") {
+        card.addView(label("Only contacts you deliberately select are included. Your full address book is not copied or uploaded. Do not select or share anyone's information unless you are authorised to do so. You can decline and continue using the app without sharing contacts.", 13, muted, false).apply {
+            gravity = Gravity.START; setLineSpacing(3f, 1f); setPadding(0, 0, 0, 12)
+        })
+        button("I Agree — continue") {
+            prefs.edit().putBoolean("contact_sharing_consent", true).apply()
             val intent = Intent(Intent.ACTION_PICK).apply {
                 type = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE
             }
             startActivityForResult(intent, 41)
         }
-        button("Cancel", false) { showHome() }
+        button("I Don't Agree", false) {
+            prefs.edit().putBoolean("contact_sharing_consent", false).apply()
+            toast("No contacts will be accessed or shared.")
+            showHome()
+        }
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
