@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build GetNumber Flutter APK
 on:
   push:
     branches: ["**"]
@@ -11,23 +11,29 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.getnumber --project-name app .
+      - name: Add contacts permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          marker = '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          s = s.replace(marker, marker + '\n    <uses-permission android:name="android.permission.READ_CONTACTS" />', 1)
+          p.write_text(s)
+          PY
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
-          gradle-version: "8.9"
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: GetNumber-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GetNumber-flutter-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
