@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         val count = contactsDb.count()
         val card = sectionCard()
         card.addView(label("CONTACTS STORED ON THIS DEVICE", 11, mint, true).apply { gravity = Gravity.START })
-        card.addView(label("\${count} contacts imported", 20, white, true).apply { gravity = Gravity.START; setPadding(0, 8, 0, 5) })
+        card.addView(label("${count} contacts imported", 20, white, true).apply { gravity = Gravity.START; setPadding(0, 8, 0, 5) })
         card.addView(label("Import your contacts in one step. They remain inside GetNumber on this phone and are not uploaded or sent anywhere.", 14, muted, false).apply { gravity = Gravity.START })
         actionButton(card, if (count > 0) "Refresh contact import" else "Import all contacts") { showConsent() }
         if (count > 0) actionButton(card, "View imported contacts", false) { showImportedContacts() }
@@ -327,7 +327,7 @@ class MainActivity : Activity() {
         base("ON-DEVICE CONTACTS", "Imported contacts", "These records are stored locally in GetNumber. Nothing is being transmitted.")
         val card = sectionCard()
         val rows = contactsDb.readAll()
-        card.addView(label("\${rows.size} saved phone entries", 13, mint, true).apply { gravity = Gravity.START })
+        card.addView(label("${rows.size} saved phone entries", 13, mint, true).apply { gravity = Gravity.START })
         val search = EditText(this).apply {
             hint = "Search name or number"
             setHintTextColor(Color.rgb(112, 127, 151))
