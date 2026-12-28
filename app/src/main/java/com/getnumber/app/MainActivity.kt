@@ -92,7 +92,7 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             isFillViewport = true
             clipToPadding = false
-            addView(root, ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT))
+            addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         setContentView(scroll)
 
