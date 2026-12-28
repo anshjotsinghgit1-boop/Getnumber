@@ -29,8 +29,10 @@ jobs:
           p.write_text(s)
           PY
       - run: flutter pub get
-      - name: Remove generated starter test\n        run: rm -f test/widget_test.dart\n      - run: flutter analyze
-      - run: flutter build apk --release
+      - name: Analyze application source
+        run: flutter analyze lib
+      - name: Build release APK
+        run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: GetNumber-flutter-release-apk
