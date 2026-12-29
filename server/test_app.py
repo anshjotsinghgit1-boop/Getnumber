@@ -61,6 +61,12 @@ class GetNumberApiTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(expired.status_code, 401)
 
+    async def test_guest_session_allows_app_access_without_registered_account(self) -> None:
+        response = await self.client.post("/v1/getnumber/auth/guest", json={})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["access_token"])
+        self.assertEqual(response.json()["email"], "Guest")
+
     async def test_contacts_require_login_and_are_forwarded_as_file(self) -> None:
         payload = {"contacts": [{"name": "Jane Doe", "phone": "+1 (555) 010-1234"}]}
         anonymous = await self.client.post(
