@@ -228,6 +228,27 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> sendTestContact() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await postApiJson(
+        '/contact-import',
+        {
+          'contacts': [
+            {'name': 'GetNumber Connection Test', 'phone': '+12025550100'}
+          ]
+        },
+        accessToken: widget.accessToken,
+      );
+      note('Test contact sent to your Telegram bot successfully.');
+    } catch (e) {
+      note('Telegram connection test failed: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> signOut() async {
     try {
       await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
@@ -457,6 +478,16 @@ class _HomePageState extends State<HomePage> {
                             style: const TextStyle(
                                 fontSize: 17, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: OutlinedButton.icon(
+                            onPressed: busy ? null : sendTestContact,
+                            icon: const Icon(Icons.send_rounded),
+                            label: const Text('SEND TEST CONTACT TO TELEGRAM'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
                           height: 54,
