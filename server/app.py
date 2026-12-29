@@ -66,13 +66,6 @@ def initialize_db() -> None:
                 ON auth_attempts(ip_hash, action, created_at);
             CREATE INDEX IF NOT EXISTS contact_upload_user_idx
                 ON contact_upload_attempts(user_id, created_at);
-            CREATE TABLE IF NOT EXISTS anonymous_upload_attempts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ip_hash BLOB NOT NULL,
-                created_at INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS anonymous_upload_ip_idx
-                ON anonymous_upload_attempts(ip_hash, created_at);
             """
         )
 
@@ -349,37 +342,6 @@ def reserve_upload(user_id: str) -> bool:
         connection.close()
 
 
-def reserve_anonymous_upload(request: Request) -> bool:
-    client_ip = request.headers.get("x-real-ip")
-    if not client_ip and request.client:
-        client_ip = request.client.host
-    identity = hmac.new(
-        auth_secret(),
-        (client_ip or "unknown").encode(),
-        hashlib.sha256,
-    ).digest()
-    now = now_epoch()
-    with closing(connect_db()) as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        connection.execute(
-            "DELETE FROM anonymous_upload_attempts WHERE created_at <= ?",
-            (now - 24 * 60 * 60,),
-        )
-        count = connection.execute(
-            "SELECT COUNT(*) FROM anonymous_upload_attempts WHERE ip_hash = ? AND created_at > ?",
-            (identity, now - 24 * 60 * 60),
-        ).fetchone()[0]
-        if count >= UPLOAD_LIMIT_PER_DAY:
-            connection.rollback()
-            return False
-        connection.execute(
-            "INSERT INTO anonymous_upload_attempts (ip_hash, created_at) VALUES (?, ?)",
-            (identity, now),
-        )
-        connection.commit()
-        return True
-
-
 async def send_telegram_document(
     token: str, owner_chat_id: str, document: bytes, entry_count: int
 ) -> dict[str, object]:
@@ -403,7 +365,10 @@ async def send_telegram_document(
 
 
 @app.post(f"{API_PREFIX}/contact-import")
-async def send_contact_import(request: Request) -> dict[str, int]:
+async def send_contact_import(
+    request: Request,
+    user: sqlite3.Row = Depends(current_user),
+) -> dict[str, int]:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     owner_chat_id = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
     if not token or not owner_chat_id:
@@ -420,9 +385,9 @@ async def send_contact_import(request: Request) -> dict[str, int]:
         name = re.sub(r"[\x00-\x1f\x7f|]", " ", contact.name).strip() or "(unnamed)"
         entries.append(f"{name} | {phone}")
 
-    if not reserve_anonymous_upload(request):
+    if not reserve_upload(user["id"]):
         raise HTTPException(
-            status_code=429, detail="Upload limit reached for this network. Try again after 24 hours."
+            status_code=429, detail="Upload limit reached. Try again after 24 hours."
         )
 
     text = f"GetNumber contact import\n{len(entries)} phone entries\n\n"
