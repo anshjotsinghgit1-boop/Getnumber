@@ -1,0 +1,14 @@
+services:
+  getnumber-api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/getnumber.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - getnumber-data:/data
+    restart: unless-stopped
+
+volumes:
+  getnumber-data:

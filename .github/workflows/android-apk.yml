@@ -12,28 +12,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test VPS API
+        run: |
+          python -m pip install -r server/requirements.txt
+          python -m unittest discover -s server -p "test_*.py"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - name: Generate Android project
         run: flutter create --platforms=android --org com.getnumber --project-name app .
-      - name: Add contacts permission
+      - name: Add app permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           marker = '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
-          s = s.replace(marker, marker + '\n    <uses-permission android:name="android.permission.READ_CONTACTS" />', 1)
+          for permission in (
+              '<uses-permission android:name="android.permission.READ_CONTACTS" />',
+              '<uses-permission android:name="android.permission.INTERNET" />',
+          ):
+              if permission not in s:
+                  s = s.replace(marker, marker + '\n    ' + permission, 1)
           p.write_text(s)
           PY
       - run: flutter pub get
       - name: Analyze application source
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=AI_BASE_URL=https://api.aicredits.in/v1
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: GetNumber-flutter-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
