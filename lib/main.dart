@@ -228,10 +228,10 @@ class _HomePageState extends State<HomePage> {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            OnlineScrollPadding(
-              padding: EdgeInsets.fromLTRB(wide ? 44 : 22, 18, wide ? 44 : 22, 32),
-              sliver: OnlineScrollList(
-                delegate: OnlineScrollChildListDelegate([
+            SliverPadding(
+  padding: EdgeInsets.fromLTRB(wide ? 44 : 22, 18, wide ? 44 : 22, 32),
+  sliver: SliverList(
+    delegate: SliverChildListDelegate([
                   // Header
                   Row(children: [
                     Container(
