@@ -144,9 +144,11 @@ class ContactImport(BaseModel):
 
 
 def allow_auth_attempt(action: str, request: Request) -> bool:
-    window_seconds, maximum = (
-        (60 * 60, 5) if action == "register" else (15 * 60, 10)
-    )
+    window_seconds, maximum = {
+        "register": (60 * 60, 5),
+        "guest": (60 * 60, 20),
+        "login": (15 * 60, 10),
+    }[action]
     client_ip = request.headers.get("x-real-ip")
     if not client_ip and request.client:
         client_ip = request.client.host
@@ -258,6 +260,31 @@ def login(credentials: Credentials, request: Request) -> dict[str, str]:
     ):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
     return {"access_token": create_session(user["id"]), "email": user["email"]}
+
+
+
+@app.post(f"{API_PREFIX}/auth/guest")
+def guest_session(request: Request) -> dict[str, str]:
+    if not allow_auth_attempt("guest", request):
+        raise HTTPException(
+            status_code=429, detail="Too many guest sessions. Try again later."
+        )
+
+    user_id = secrets.token_urlsafe(18)
+    guest_email = f"guest-{user_id}@guest.getnumber.invalid"
+    salt = secrets.token_bytes(16)
+    random_password = secrets.token_urlsafe(32)
+    password_hash = password_digest(random_password, salt)
+    with closing(connect_db()) as connection:
+        connection.execute(
+            """
+            INSERT INTO users (id, email, password_salt, password_hash, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, guest_email, salt, password_hash, now_epoch()),
+        )
+
+    return {"access_token": create_session(user_id), "email": "Guest"}
 
 
 @app.post(f"{API_PREFIX}/auth/logout")
