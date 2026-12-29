@@ -371,9 +371,24 @@ async def send_contact_import(
 ) -> dict[str, int]:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     owner_chat_id = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
-    if not token or not owner_chat_id:
+    missing_settings = [
+        name
+        for name, value in (
+            ("TELEGRAM_BOT_TOKEN", token),
+            ("TELEGRAM_OWNER_CHAT_ID", owner_chat_id),
+        )
+        if not value
+    ]
+    if missing_settings:
+        missing = ", ".join(missing_settings)
         raise HTTPException(
-            status_code=503, detail="Contact sharing is not configured on the VPS."
+            status_code=503,
+            detail=(
+                "Telegram setup is incomplete on the VPS. "
+                f"Missing or empty Railway variable(s): {missing}. "
+                "Check the getnumber-api service in the production environment, "
+                "then redeploy. Secret values are never shown."
+            ),
         )
 
     contact_import = await read_contact_import(request)
