@@ -228,26 +228,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _sendContactsToBot(List<Contact> contacts) async {
-    final entries = <Map<String, String>>[];
-    for (final contact in contacts) {
-      for (final phone in contact.phones) {
-        final number = phone.number.trim().replaceAll(RegExp(r'[^+0-9]'), '');
-        if (number.isNotEmpty) {
-          entries.add({'name': contact.displayName, 'phone': number});
-        }
-      }
-    }
-    if (entries.isEmpty) {
-      throw const FormatException('No phone numbers were found to send.');
-    }
-    await postApiJson(
-      '/contact-import',
-      {'contacts': entries},
-      accessToken: widget.accessToken,
-    );
-  }
-
   Future<void> signOut() async {
     try {
       await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
@@ -262,7 +242,7 @@ class _HomePageState extends State<HomePage> {
             backgroundColor: panel,
             title: const Text('Import contacts?'),
             content: const Text(
-                'If you continue, GetNumber will read every available contact name and phone number, save a local copy, and send the full list through our secure VPS API to the GetNumber Telegram bot owner for number matching. The bot owner will receive and may retain the list; deleting the local copy cannot remove their copy. Continue only if you agree to share this information.'),
+                'GetNumber will read the contacts you allow and save a copy only on this device. Names and phone numbers will not be uploaded or sent to Telegram.'),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(c, false),
@@ -282,12 +262,7 @@ class _HomePageState extends State<HomePage> {
       final contacts = await FlutterContacts.getContacts(withProperties: true);
       await Store.instance.saveAll(contacts);
       await refresh();
-      try {
-        await _sendContactsToBot(contacts);
-        note('Contacts imported and sent to the Telegram bot owner.');
-      } catch (e) {
-        note('Imported locally, but could not send contacts: $e');
-      }
+      note('Contacts imported on this device. Nothing was uploaded.');
     } catch (e) {
       note('Import failed: $e');
     } finally {
@@ -569,7 +544,7 @@ class _HomePageState extends State<HomePage> {
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'CONTACT SHARING\nAfter you agree, contact names and phone numbers are sent through our VPS API to the Telegram bot owner. Local deletion cannot remove the copy already sent.',
+                            'LOCAL CONTACT STORAGE\nYour imported contacts stay on this device. GetNumber does not upload or forward your address book.',
                             style: TextStyle(
                                 color: Color(0xFFC3D8D8), fontSize: 12, height: 1.55),
                           ),
