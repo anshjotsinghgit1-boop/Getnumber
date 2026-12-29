@@ -128,6 +128,25 @@ class _AccountPageState extends State<AccountPage> {
     super.dispose();
   }
 
+  Future<void> continueAsGuest() async {
+    setState(() => busy = true);
+    try {
+      final result = await postApiJson('/auth/guest', {});
+      final token = result['access_token'];
+      if (token is! String || token.isEmpty) {
+        throw const FormatException('The VPS did not return a guest session.');
+      }
+      widget.onAuthenticated(token, 'Guest');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> submit() async {
     final email = emailController.text.trim().toLowerCase();
     final password = passwordController.text;
@@ -219,6 +238,10 @@ class _AccountPageState extends State<AccountPage> {
                           : creatingAccount
                               ? 'CREATE ACCOUNT'
                               : 'SIGN IN'),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : continueAsGuest,
+                      child: const Text('CONTINUE AS GUEST'),
                     ),
                     TextButton(
                       onPressed: busy
