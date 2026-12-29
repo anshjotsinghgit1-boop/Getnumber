@@ -34,7 +34,7 @@ class GetNumber extends StatelessWidget {
             scaffoldBackgroundColor: bg,
             colorScheme: ColorScheme.fromSeed(
                 seedColor: mint, brightness: Brightness.dark)),
-        home: const HomePage());
+        home: const AuthGate());
 }
 
 Future<Map<String, dynamic>> postApiJson(
@@ -76,6 +76,80 @@ Future<Map<String, dynamic>> postApiJson(
     return decoded;
   } finally {
     client.close(force: true);
+  }
+}
+
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? token;
+  String? error;
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    connect();
+  }
+
+  Future<void> connect() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final result = await postApiJson('/auth/guest', {});
+      final value = result['access_token'];
+      if (value is! String || value.isEmpty) {
+        throw const FormatException('The server did not create a guest session.');
+      }
+      if (!mounted) return;
+      setState(() { token = value; loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (token != null) {
+      return HomePage(accessToken: token!, onLogout: () {
+        setState(() => token = null);
+        connect();
+      });
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.sim_card_rounded, color: mint, size: 52),
+                const SizedBox(height: 18),
+                const Text('GETNUMBER', style: TextStyle(
+                    color: mint, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                const SizedBox(height: 12),
+                Text(loading ? 'Connecting securely…' : 'Connection failed',
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(error!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: muted)),
+                ],
+                if (!loading) ...[
+                  const SizedBox(height: 18),
+                  FilledButton(onPressed: connect, child: const Text('RETRY')),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -124,7 +198,9 @@ class Store {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({required this.accessToken, required this.onLogout, super.key});
+  final String accessToken;
+  final VoidCallback onLogout;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -168,7 +244,15 @@ class _HomePageState extends State<HomePage> {
     await postApiJson(
       '/contact-import',
       {'contacts': entries},
+      accessToken: widget.accessToken,
     );
+  }
+
+  Future<void> signOut() async {
+    try {
+      await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
+    } catch (_) {}
+    widget.onLogout();
   }
 
   Future<void> import() async {
@@ -260,6 +344,11 @@ class _HomePageState extends State<HomePage> {
                         style: TextStyle(
                             fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 16)),
                     const Spacer(),
+                    IconButton(
+                      tooltip: 'Refresh guest session',
+                      onPressed: signOut,
+                      icon: const Icon(Icons.refresh_rounded, color: muted),
+                    ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                       decoration: BoxDecoration(
