@@ -11,7 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && chown app:app /data
 
 COPY app.py .
-USER app
 
+# Railway mounts persistent volumes with root ownership; run as root so SQLite
+# can create and update the database under /data.
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
