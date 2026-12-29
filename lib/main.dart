@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'GETNUMBER_API_BASE_URL',
-  defaultValue: 'https://147-135-130-116.sslip.io/v1',
+  defaultValue: 'https://147.135.130.116/v1',
 );
 
 const bg = Color(0xFF07111F),
