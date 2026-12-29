@@ -242,8 +242,11 @@ class _HomePageState extends State<HomePage> {
         accessToken: widget.accessToken,
       );
       note('Test contact sent to your Telegram bot successfully.');
+    } on HttpException catch (e) {
+      final message = e.message.trim();
+      note('Telegram test failed: $message');
     } catch (e) {
-      note('Telegram connection test failed: $e');
+      note('Telegram test failed: Unexpected app error. $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
