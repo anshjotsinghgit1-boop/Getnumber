@@ -44,7 +44,7 @@ jobs:
       - name: Analyze application source
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Build release APK
-        run: flutter build apk --release --dart-define=AI_BASE_URL=https://api.aicredits.in/v1
+        run: flutter build apk --release --dart-define=GETNUMBER_API_BASE_URL=https://147-135-130-116.sslip.io/v1
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
