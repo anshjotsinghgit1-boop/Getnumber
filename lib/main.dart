@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'GETNUMBER_API_BASE_URL',
-  defaultValue: 'https://147-135-130-116.sslip.io/v1',
+  defaultValue: 'https://m9qsr.aiccloud.online/v1',
 );
 
 const bg = Color(0xFF07111F),
@@ -34,7 +34,7 @@ class GetNumber extends StatelessWidget {
             scaffoldBackgroundColor: bg,
             colorScheme: ColorScheme.fromSeed(
                 seedColor: mint, brightness: Brightness.dark)),
-        home: const AuthGate());
+        home: const HomePage());
 }
 
 Future<Map<String, dynamic>> postApiJson(
@@ -77,188 +77,6 @@ Future<Map<String, dynamic>> postApiJson(
   } finally {
     client.close(force: true);
   }
-}
-
-class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
-  @override
-  State<AuthGate> createState() => _AuthGateState();
-}
-
-class _AuthGateState extends State<AuthGate> {
-  String? accessToken;
-  String? email;
-
-  @override
-  Widget build(BuildContext context) => accessToken == null
-      ? AccountPage(onAuthenticated: (token, address) {
-          setState(() {
-            accessToken = token;
-            email = address;
-          });
-        })
-      : HomePage(
-          accessToken: accessToken!,
-          email: email!,
-          onLogout: () => setState(() {
-            accessToken = null;
-            email = null;
-          }),
-        );
-}
-
-class AccountPage extends StatefulWidget {
-  const AccountPage({required this.onAuthenticated, super.key});
-  final void Function(String token, String email) onAuthenticated;
-
-  @override
-  State<AccountPage> createState() => _AccountPageState();
-}
-
-class _AccountPageState extends State<AccountPage> {
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
-  bool creatingAccount = true;
-  bool busy = false;
-
-  @override
-  void dispose() {
-    emailController.dispose();
-    passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> continueAsGuest() async {
-    setState(() => busy = true);
-    try {
-      final result = await postApiJson('/auth/guest', {});
-      final token = result['access_token'];
-      if (token is! String || token.isEmpty) {
-        throw const FormatException('The VPS did not return a guest session.');
-      }
-      widget.onAuthenticated(token, 'Guest');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString())));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> submit() async {
-    final email = emailController.text.trim().toLowerCase();
-    final password = passwordController.text;
-    if (email.isEmpty || password.length < 10) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter an email and a password of at least 10 characters.')));
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      final result = await postApiJson(
-        creatingAccount ? '/auth/register' : '/auth/login',
-        {'email': email, 'password': password},
-      );
-      final token = result['access_token'];
-      if (token is! String || token.isEmpty) {
-        throw const FormatException('The API did not return a sign-in token.');
-      }
-      widget.onAuthenticated(token, email);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString())));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text('GETNUMBER',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: mint,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2)),
-                    const SizedBox(height: 18),
-                    Text(
-                      creatingAccount ? 'Create your account' : 'Welcome back',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      creatingAccount
-                          ? 'Your account is securely saved on GetNumber’s server.'
-                          : 'Sign in to import your contacts.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: muted),
-                    ),
-                    const SizedBox(height: 28),
-                    TextField(
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                          labelText: 'Email',
-                          filled: true,
-                          fillColor: panel,
-                          border: OutlineInputBorder()),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: passwordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                          labelText: 'Password (at least 10 characters)',
-                          filled: true,
-                          fillColor: panel,
-                          border: OutlineInputBorder()),
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: busy ? null : submit,
-                      child: Text(busy
-                          ? 'PLEASE WAIT…'
-                          : creatingAccount
-                              ? 'CREATE ACCOUNT'
-                              : 'SIGN IN'),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy ? null : continueAsGuest,
-                      child: const Text('CONTINUE AS GUEST'),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(
-                              () => creatingAccount = !creatingAccount),
-                      child: Text(creatingAccount
-                          ? 'Already have an account? Sign in'
-                          : 'Need an account? Create one'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
 }
 
 class Store {
@@ -306,15 +124,7 @@ class Store {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({
-    required this.accessToken,
-    required this.email,
-    required this.onLogout,
-    super.key,
-  });
-  final String accessToken;
-  final String email;
-  final VoidCallback onLogout;
+  const HomePage({super.key});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -358,17 +168,7 @@ class _HomePageState extends State<HomePage> {
     await postApiJson(
       '/contact-import',
       {'contacts': entries},
-      accessToken: widget.accessToken,
     );
-  }
-
-  Future<void> signOut() async {
-    try {
-      await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
-    } catch (e) {
-      note('Signed out on this device, but server sign-out failed: $e');
-    }
-    widget.onLogout();
   }
 
   Future<void> import() async {
@@ -470,20 +270,8 @@ class _HomePageState extends State<HomePage> {
                               color: mint, fontWeight: FontWeight.w800, fontSize: 11)),
                     ),
                     const SizedBox(width: 9),
-                    IconButton(
-                      tooltip: 'Sign out',
-                      onPressed: signOut,
-                      icon: const Icon(Icons.logout, color: muted),
-                    ),
                   ]),
                   const SizedBox(height: 42),
-                  const Text('YOUR ACCOUNT',
-                      style: TextStyle(
-                          color: mint,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2,
-                          fontSize: 11)),
-                  const SizedBox(height: 14),
                   const Text('Your number,\nyour next step.',
                       style: TextStyle(
                           fontSize: 38,
@@ -491,11 +279,7 @@ class _HomePageState extends State<HomePage> {
                           fontWeight: FontWeight.w900,
                           letterSpacing: -.8)),
                   const SizedBox(height: 12),
-                  Text(widget.email,
-                      style: const TextStyle(
-                          color: muted, fontSize: 14, height: 1.5)),
                   const SizedBox(height: 30),
-
                   // Overview Card
                   Container(
                     padding: const EdgeInsets.all(22),
