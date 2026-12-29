@@ -7,8 +7,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 const apiBaseUrl = String.fromEnvironment(
-  'AI_BASE_URL',
-  defaultValue: 'https://api.aicredits.in/v1',
+  'GETNUMBER_API_BASE_URL',
+  defaultValue: 'https://147-135-130-116.sslip.io/v1',
 );
 
 const bg = Color(0xFF07111F),
