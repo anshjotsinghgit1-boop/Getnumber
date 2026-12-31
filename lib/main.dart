@@ -66,6 +66,25 @@ Future<Map<String, dynamic>> postApiJson(
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail =
           decoded is Map<String, dynamic> ? decoded['detail'] : null;
+      if (detail is Map<String, dynamic>) {
+        final lines = <String>[
+          if (detail['title'] is String) detail['title'] as String,
+          if (detail['message'] is String) detail['message'] as String,
+          if (detail['stage'] is String) 'Failure stage: ${detail['stage']}',
+          if (detail['http_status'] != null)
+            'HTTP status: ${detail['http_status']}',
+          if (detail['telegram_error_code'] != null)
+            'Telegram error code: ${detail['telegram_error_code']}',
+          if (detail['telegram_description'] is String)
+            'Telegram says: ${detail['telegram_description']}',
+          if (detail['telegram_parameters'] is Map)
+            'Telegram parameters: ${jsonEncode(detail['telegram_parameters'])}',
+          if (detail['technical_details'] is String)
+            'Technical details: ${detail['technical_details']}',
+          'API status: ${response.statusCode}',
+        ];
+        throw HttpException(lines.join('\\n'));
+      }
       throw HttpException(detail is String
           ? detail
           : 'API request failed (${response.statusCode}).');
@@ -245,6 +264,35 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> showImportError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Row(
+          children: [
+            Icon(Icons.error_outline_rounded, color: Color(0xFFFF8585)),
+            SizedBox(width: 10),
+            Expanded(child: Text('Telegram delivery failed')),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            message,
+            style: const TextStyle(fontSize: 13, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('CLOSE'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> signOut() async {
     try {
       await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
@@ -313,9 +361,10 @@ class _HomePageState extends State<HomePage> {
 
       note('Contacts imported and sent to Telegram (${payload.length} entries).');
     } on HttpException catch (e) {
-      note('Import succeeded locally, but Telegram send failed: ${e.message}');
+      await showImportError(
+          'The contacts were saved locally, but Telegram did not confirm delivery.\\n\\n${e.message}');
     } catch (e) {
-      note('Import failed: $e');
+      await showImportError('Import failed before Telegram delivery.\\n\\n${e.runtimeType}: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
