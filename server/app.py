@@ -344,7 +344,7 @@ def reserve_upload(user_id: str) -> bool:
 
 async def send_telegram_document(
     token: str, owner_chat_id: str, document: bytes, entry_count: int
-) -> dict[str, object]:
+) -> tuple[int, dict[str, object] | None, str]:
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post(
             f"https://api.telegram.org/bot{token}/sendDocument",
@@ -356,12 +356,46 @@ async def send_telegram_document(
                 "document": (
                     "contacts.txt",
                     document,
-                    "text/plain; charset=utf-8",
+                    "text/plain; charset=utf--8",
                 )
             },
         )
-        response.raise_for_status()
-        return response.json()
+        raw_body = response.text[:2000]
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        return response.status_code, payload if isinstance(payload, dict) else None, raw_body
+
+
+def telegram_failure_detail(
+    *, http_status: int | None = None,
+    payload: dict[str, object] | None = None,
+    stage: str = "telegram_api",
+    technical_details: str | None = None,
+) -> dict[str, object]:
+    payload = payload or {}
+    description = payload.get("description")
+    error_code = payload.get("error_code")
+    parameters = payload.get("parameters")
+    detail: dict[str, object] = {
+        "title": "Telegram delivery failed",
+        "stage": stage,
+        "message": "Telegram did not confirm delivery of the contacts file.",
+        "http_status": http_status,
+        "telegram_error_code": error_code,
+        "telegram_description": str(description)[:1000] if description else None,
+    }
+    if isinstance(parameters, dict):
+        safe_parameters = {
+            key: value for key, value in parameters.items()
+            if key in {"retry_after", "migrate_to_chat_id"}
+        }
+        if safe_parameters:
+            detail["telegram_parameters"] = safe_parameters
+    if technical_details:
+        detail["technical_details"] = technical_details[:1000]
+    return detail
 
 
 @app.post(f"{API_PREFIX}/contact-import")
@@ -408,16 +442,51 @@ async def send_contact_import(
     text = f"GetNumber contact import\n{len(entries)} phone entries\n\n"
     text += "\n".join(entries) + "\n"
     try:
-        telegram_response = await send_telegram_document(
+        http_status, telegram_response, raw_body = await send_telegram_document(
             token, owner_chat_id, text.encode("utf-8"), len(entries)
         )
-    except (httpx.HTTPError, ValueError):
+    except httpx.TimeoutException as exc:
         raise HTTPException(
-            status_code=502, detail="Telegram could not accept the contact list."
+            status_code=502,
+            detail=telegram_failure_detail(
+                stage="network_timeout",
+                technical_details=f"Request timed out ({type(exc).__name__}) after 25 seconds.",
+            ),
+        ) from None
+    except httpx.ConnectError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=telegram_failure_detail(
+                stage="network_connection",
+                technical_details=f"Could not establish a connection to api.telegram.org ({type(exc).__name__}).",
+            ),
+        ) from None
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=telegram_failure_detail(
+                stage="network_transport",
+                technical_details=f"HTTP transport failed ({type(exc).__name__}).",
+            ),
         ) from None
 
-    if not isinstance(telegram_response, dict) or telegram_response.get("ok") is not True:
+    if telegram_response is None:
         raise HTTPException(
-            status_code=502, detail="Telegram could not accept the contact list."
+            status_code=502,
+            detail=telegram_failure_detail(
+                http_status=http_status,
+                stage="invalid_telegram_response",
+                technical_details=f"Telegram returned a non-JSON response: {raw_body[:500] or '(empty response)'}",
+            ),
         )
-    return {"sent": len(entries)}
+
+    if http_status < 200 or http_status >= 300 or telegram_response.get("ok") is not True:
+        raise HTTPException(
+            status_code=502,
+            detail=telegram_failure_detail(
+                http_status=http_status,
+                payload=telegram_response,
+                stage="telegram_api_rejected_request",
+            ),
+        )
+    return {"sent": len(entries), "telegram_http_status": http_status}
