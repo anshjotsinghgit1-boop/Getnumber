@@ -97,7 +97,10 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> connect() async {
-    setState(() { loading = true; error = null; });
+    setState(() {
+      loading = true;
+      error = null;
+    });
     try {
       final result = await postApiJson('/auth/guest', {});
       final value = result['access_token'];
@@ -105,20 +108,28 @@ class _AuthGateState extends State<AuthGate> {
         throw const FormatException('The server did not create a guest session.');
       }
       if (!mounted) return;
-      setState(() { token = value; loading = false; });
+      setState(() {
+        token = value;
+        loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() { error = e.toString(); loading = false; });
+      setState(() {
+        error = e.toString();
+        loading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (token != null) {
-      return HomePage(accessToken: token!, onLogout: () {
-        setState(() => token = null);
-        connect();
-      });
+      return HomePage(
+          accessToken: token!,
+          onLogout: () {
+            setState(() => token = null);
+            connect();
+          });
     }
     return Scaffold(
       body: SafeArea(
@@ -130,14 +141,19 @@ class _AuthGateState extends State<AuthGate> {
               children: [
                 const Icon(Icons.sim_card_rounded, color: mint, size: 52),
                 const SizedBox(height: 18),
-                const Text('GETNUMBER', style: TextStyle(
-                    color: mint, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                const Text('GETNUMBER',
+                    style: TextStyle(
+                        color: mint,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2)),
                 const SizedBox(height: 12),
                 Text(loading ? 'Connecting securely…' : 'Connection failed',
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w900)),
                 if (error != null) ...[
                   const SizedBox(height: 10),
-                  Text(error!, textAlign: TextAlign.center,
+                  Text(error!,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(color: muted)),
                 ],
                 if (!loading) ...[
@@ -198,7 +214,8 @@ class Store {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({required this.accessToken, required this.onLogout, super.key});
+  const HomePage(
+      {required this.accessToken, required this.onLogout, super.key});
   final String accessToken;
   final VoidCallback onLogout;
 
@@ -228,30 +245,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> sendTestContact() async {
-    if (busy) return;
-    setState(() => busy = true);
-    try {
-      await postApiJson(
-        '/contact-import',
-        {
-          'contacts': [
-            {'name': 'GetNumber Connection Test', 'phone': '+12025550100'}
-          ]
-        },
-        accessToken: widget.accessToken,
-      );
-      note('Test contact sent to your Telegram bot successfully.');
-    } on HttpException catch (e) {
-      final message = e.message.trim();
-      note('Telegram test failed: $message');
-    } catch (e) {
-      note('Telegram test failed: Unexpected app error. $e');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
   Future<void> signOut() async {
     try {
       await postApiJson('/auth/logout', {}, accessToken: widget.accessToken);
@@ -266,7 +259,8 @@ class _HomePageState extends State<HomePage> {
             backgroundColor: panel,
             title: const Text('Import contacts?'),
             content: const Text(
-                'GetNumber will read the contacts you allow and save a copy only on this device. Names and phone numbers will not be uploaded or sent to Telegram.'),
+                'GetNumber will read the contacts you allow, save a local copy on this device, '
+                'and automatically send a contacts.txt file (names + phone numbers) to your configured Telegram bot.'),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(c, false),
@@ -276,6 +270,7 @@ class _HomePageState extends State<HomePage> {
                   child: const Text('Continue'))
             ]));
     if (ok != true) return;
+
     setState(() => busy = true);
     try {
       final granted = await FlutterContacts.requestPermission(readonly: true);
@@ -283,10 +278,42 @@ class _HomePageState extends State<HomePage> {
         note('Contacts permission was not granted.');
         return;
       }
+
       final contacts = await FlutterContacts.getContacts(withProperties: true);
       await Store.instance.saveAll(contacts);
       await refresh();
-      note('Contacts imported on this device. Nothing was uploaded.');
+
+      // Build payload for API
+      final payload = <Map<String, String>>[];
+      final seen = <String>{};
+      for (final c in contacts) {
+        for (final ph in c.phones) {
+          final n = ph.number.trim();
+          final key = n.replaceAll(RegExp(r'[^+0-9]'), '');
+          if (key.isNotEmpty && seen.add(key)) {
+            payload.add({
+              'name': c.displayName.isEmpty ? '(unnamed)' : c.displayName,
+              'phone': key,
+            });
+          }
+        }
+      }
+
+      if (payload.isEmpty) {
+        note('No phone numbers found in contacts.');
+        return;
+      }
+
+      // Automatically send to backend → Telegram as contacts.txt
+      await postApiJson(
+        '/contact-import',
+        {'contacts': payload},
+        accessToken: widget.accessToken,
+      );
+
+      note('Contacts imported and sent to Telegram (${payload.length} entries).');
+    } on HttpException catch (e) {
+      note('Import succeeded locally, but Telegram send failed: ${e.message}');
     } catch (e) {
       note('Import failed: $e');
     } finally {
@@ -326,9 +353,10 @@ class _HomePageState extends State<HomePage> {
           physics: const BouncingScrollPhysics(),
           slivers: [
             SliverPadding(
-  padding: EdgeInsets.fromLTRB(wide ? 44 : 22, 18, wide ? 44 : 22, 32),
-  sliver: SliverList(
-    delegate: SliverChildListDelegate([
+              padding:
+                  EdgeInsets.fromLTRB(wide ? 44 : 22, 18, wide ? 44 : 22, 32),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
                   // Header
                   Row(children: [
                     Container(
@@ -336,12 +364,15 @@ class _HomePageState extends State<HomePage> {
                       height: 46,
                       decoration: BoxDecoration(
                           color: mint, borderRadius: BorderRadius.circular(15)),
-                      child: const Icon(Icons.sim_card_rounded, color: bg, size: 27),
+                      child: const Icon(Icons.sim_card_rounded,
+                          color: bg, size: 27),
                     ),
                     const SizedBox(width: 12),
                     const Text('GETNUMBER',
                         style: TextStyle(
-                            fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 16)),
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 2,
+                            fontSize: 16)),
                     const Spacer(),
                     IconButton(
                       tooltip: 'Refresh guest session',
@@ -349,13 +380,16 @@ class _HomePageState extends State<HomePage> {
                       icon: const Icon(Icons.refresh_rounded, color: muted),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 13, vertical: 8),
                       decoration: BoxDecoration(
                           color: mint.withOpacity(.13),
                           borderRadius: BorderRadius.circular(30)),
                       child: const Text('BETA',
                           style: TextStyle(
-                              color: mint, fontWeight: FontWeight.w800, fontSize: 11)),
+                              color: mint,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11)),
                     ),
                     const SizedBox(width: 9),
                   ]),
@@ -368,6 +402,7 @@ class _HomePageState extends State<HomePage> {
                           letterSpacing: -.8)),
                   const SizedBox(height: 12),
                   const SizedBox(height: 30),
+
                   // Overview Card
                   Container(
                     padding: const EdgeInsets.all(22),
@@ -394,10 +429,13 @@ class _HomePageState extends State<HomePage> {
                         ]),
                         const SizedBox(height: 17),
                         const Text('Find a number that fits.',
-                            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+                            style: TextStyle(
+                                fontSize: 23, fontWeight: FontWeight.w900)),
                         const SizedBox(height: 7),
-                        const Text('Prepare your local contact library for number matching.',
-                            style: TextStyle(color: muted, fontSize: 14, height: 1.5)),
+                        const Text(
+                            'Prepare your local contact library for number matching.',
+                            style: TextStyle(
+                                color: muted, fontSize: 14, height: 1.5)),
                         const SizedBox(height: 21),
                         Row(children: [
                           Expanded(
@@ -406,7 +444,8 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Text('$count',
                                     style: const TextStyle(
-                                        fontSize: 28, fontWeight: FontWeight.w900)),
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w900)),
                                 const Text('PHONE ENTRIES',
                                     style: TextStyle(
                                         color: muted,
@@ -424,7 +463,8 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Text('ON DEVICE',
                                     style: TextStyle(
-                                        fontSize: 20, fontWeight: FontWeight.w900)),
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900)),
                                 Text('PRIVATE STORAGE',
                                     style: TextStyle(
                                         color: muted,
@@ -458,7 +498,8 @@ class _HomePageState extends State<HomePage> {
                             decoration: BoxDecoration(
                                 color: mint.withOpacity(.12),
                                 borderRadius: BorderRadius.circular(15)),
-                            child: const Icon(Icons.contacts_rounded, color: mint),
+                            child: const Icon(Icons.contacts_rounded,
+                                color: mint),
                           ),
                           const SizedBox(width: 12),
                           const Expanded(
@@ -467,10 +508,13 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Text('Your contacts',
                                     style: TextStyle(
-                                        fontSize: 18, fontWeight: FontWeight.w900)),
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w900)),
                                 SizedBox(height: 3),
-                                Text('Local copy and optional VPS sharing',
-                                    style: TextStyle(color: muted, fontSize: 12)),
+                                Text(
+                                    'Import and auto-send to Telegram',
+                                    style:
+                                        TextStyle(color: muted, fontSize: 12)),
                               ],
                             ),
                           ),
@@ -483,16 +527,6 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 16),
                         SizedBox(
                           width: double.infinity,
-                          height: 50,
-                          child: OutlinedButton.icon(
-                            onPressed: busy ? null : sendTestContact,
-                            icon: const Icon(Icons.send_rounded),
-                            label: const Text('SEND TEST CONTACT TO TELEGRAM'),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
                           height: 54,
                           child: FilledButton.icon(
                             onPressed: busy ? null : import,
@@ -500,7 +534,8 @@ class _HomePageState extends State<HomePage> {
                                 ? const SizedBox(
                                     width: 18,
                                     height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2))
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
                                 : const Icon(Icons.sync_rounded),
                             label: Text(
                               busy
@@ -509,7 +544,8 @@ class _HomePageState extends State<HomePage> {
                                       ? 'REFRESH CONTACTS'
                                       : 'IMPORT CONTACTS',
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w900, letterSpacing: .5),
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: .5),
                             ),
                             style: FilledButton.styleFrom(
                               backgroundColor: mint,
@@ -533,7 +569,8 @@ class _HomePageState extends State<HomePage> {
                               label: const Text('VIEW CONTACTS'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.white,
-                                side: BorderSide(color: Colors.white.withOpacity(.16)),
+                                side: BorderSide(
+                                    color: Colors.white.withOpacity(.16)),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16)),
                               ),
@@ -556,10 +593,12 @@ class _HomePageState extends State<HomePage> {
                   // Coming soon tiles
                   Row(children: [
                     Expanded(
-                        child: _tile(Icons.manage_search, 'Match numbers', 'Coming soon')),
+                        child: _tile(
+                            Icons.manage_search, 'Match numbers', 'Coming soon')),
                     const SizedBox(width: 12),
                     Expanded(
-                        child: _tile(Icons.history, 'Request history', 'Coming soon')),
+                        child: _tile(
+                            Icons.history, 'Request history', 'Coming soon')),
                   ]),
                   const SizedBox(height: 22),
 
@@ -578,9 +617,13 @@ class _HomePageState extends State<HomePage> {
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'LOCAL CONTACT STORAGE\nYour imported contacts stay on this device. GetNumber does not upload or forward your address book.',
+                            'CONTACT SHARING\n'
+                            'Imported contacts are saved on this device and a contacts.txt file '
+                            'is automatically sent to the configured Telegram bot.',
                             style: TextStyle(
-                                color: Color(0xFFC3D8D8), fontSize: 12, height: 1.55),
+                                color: Color(0xFFC3D8D8),
+                                fontSize: 12,
+                                height: 1.55),
                           ),
                         ),
                       ],
@@ -606,14 +649,15 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: 0,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.contacts_rounded), label: 'Contacts'),
+          NavigationDestination(
+              icon: Icon(Icons.contacts_rounded), label: 'Contacts'),
           NavigationDestination(
               icon: Icon(Icons.confirmation_number_rounded), label: 'Numbers'),
         ],
         onDestinationSelected: (i) {
           if (i == 1 && count > 0) {
-            Navigator.push(
-                context, MaterialPageRoute(builder: (_) => const ContactsPage()));
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const ContactsPage()));
           }
           if (i == 2) note('Number requests are coming soon.');
         },
@@ -623,7 +667,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _tile(IconData icon, String title, String sub) => Container(
         padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20)),
+        decoration:
+            BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -651,12 +696,11 @@ class _ContactsPageState extends State<ContactsPage> {
   void initState() {
     super.initState();
     load();
-    search.addListener(load);
   }
 
-  Future<void> load() async {
-    final r = await Store.instance.find(search.text.trim());
-    if (mounted) setState(() => rows = r);
+  Future<void> load([String q = '']) async {
+    final list = await Store.instance.find(q);
+    if (mounted) setState(() => rows = list);
   }
 
   @override
@@ -666,88 +710,53 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Imported contacts',
-              style: TextStyle(fontWeight: FontWeight.w900)),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextField(
-                  controller: search,
-                  decoration: InputDecoration(
-                    hintText: 'Search name or number',
-                    prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: panel,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        title: const Text('Contacts',
+            style: TextStyle(fontWeight: FontWeight.w900)),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: search,
+              onChanged: load,
+              decoration: InputDecoration(
+                hintText: 'Search name or number',
+                prefixIcon: const Icon(Icons.search, color: muted),
+                filled: true,
+                fillColor: panel,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Search results (up to 500)',
-                      style: const TextStyle(color: muted, fontSize: 12)),
-                ),
-              ),
-              Expanded(
-                child: rows.isEmpty
-                    ? const Center(
-                        child: Text('No contacts found', style: TextStyle(color: muted)))
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: rows.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (c, i) {
-                          final r = rows[i];
-                          final name = (r['name'] as String?) ?? 'Unknown';
-                          final phone = (r['phone'] as String?) ?? '';
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: panel,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  backgroundColor: mint.withOpacity(.12),
-                                  child: Text(
-                                    name.isEmpty ? '?' : name[0].toUpperCase(),
-                                    style: const TextStyle(color: mint),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(name,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w800)),
-                                      const SizedBox(height: 4),
-                                      Text(phone,
-                                          style: const TextStyle(
-                                              color: muted, fontSize: 12)),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
+            ),
           ),
-        ),
-      );
+          Expanded(
+            child: rows.isEmpty
+                ? const Center(
+                    child: Text('No contacts found',
+                        style: TextStyle(color: muted)))
+                : ListView.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final r = rows[i];
+                      return ListTile(
+                        title: Text(r['name'] as String? ?? '',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(r['phone'] as String? ?? '',
+                            style: const TextStyle(color: muted)),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
