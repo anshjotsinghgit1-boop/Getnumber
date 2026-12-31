@@ -75,7 +75,7 @@ class GetNumberApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(anonymous.status_code, 401)
 
         token = await self.register("contacts@example.com")
-        telegram = AsyncMock(return_value={"ok": True})
+        telegram = AsyncMock(return_value=(200, {"ok": True}, '{"ok":true}'))
         with patch.object(app, "send_telegram_document", telegram):
             response = await self.client.post(
                 "/v1/getnumber/contact-import",
@@ -101,7 +101,7 @@ class GetNumberApiTests(unittest.IsolatedAsyncioTestCase):
         token = await self.register("rate@example.com")
         headers = {"Authorization": f"Bearer {token}"}
         payload = {"contacts": [{"name": "Test", "phone": "5550100"}]}
-        telegram = AsyncMock(return_value={"ok": True})
+        telegram = AsyncMock(return_value=(200, {"ok": True}, '{"ok":true}'))
         with patch.object(app, "send_telegram_document", telegram):
             for _ in range(3):
                 response = await self.client.post(
