@@ -99,14 +99,15 @@ Future<Map<String, dynamic>> postApiJson(
       request.headers.set(
           HttpHeaders.authorizationHeader, 'Bearer $accessToken');
     }
-    request.write(jsonEncode(body));
+    request.add(utf8.encode(jsonEncode(body)));
     final response = await request.close().timeout(const Duration(seconds: 30));
     final text = await response
         .transform(utf8.decoder)
         .join()
         .timeout(const Duration(seconds: 30));
     final decoded = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
-    await AppDiagnostics.log('API_RESPONSE path=$path status=${response.statusCode} response_body=${text.length > 1500 ? text.substring(0, 1500) : text}');
+    final safeLogBody = text.replaceAll(RegExp(r'("access_token"\s*:\s*")[^"]*(")'), r'\$1[REDACTED]\$2');
+    await AppDiagnostics.log('API_RESPONSE path=$path status=${response.statusCode} response_body=${safeLogBody.length > 1500 ? safeLogBody.substring(0, 1500) : safeLogBody}');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail =
           decoded is Map<String, dynamic> ? decoded['detail'] : null;
@@ -138,7 +139,7 @@ Future<Map<String, dynamic>> postApiJson(
     }
     return decoded;
   } catch (e, st) {
-    await AppDiagnostics.log('API_EXCEPTION path=$path type=${e.runtimeType} error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
+    await AppDiagnostics.log('API_EXCEPTION path=$path type=${e.runtimeType} stack=${st.toString().split('\\n').take(8).join(' | ')}');
     rethrow;
   } finally {
     client.close(force: true);
@@ -423,11 +424,11 @@ class _HomePageState extends State<HomePage> {
       await AppDiagnostics.log('CONTACT_IMPORT_FLOW_SUCCESS entries=${payload.length}');
       note('Contacts imported and sent to Telegram (${payload.length} entries).');
     } on HttpException catch (e, st) {
-      await AppDiagnostics.log('CONTACT_IMPORT_HTTP_FAILURE error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
+      await AppDiagnostics.log('CONTACT_IMPORT_HTTP_FAILURE type=${e.runtimeType} stack=${st.toString().split('\\n').take(8).join(' | ')}');
       await showImportError(
           'The contacts were saved locally, but Telegram did not confirm delivery.\\n\\n${e.message}');
     } catch (e, st) {
-      await AppDiagnostics.log('CONTACT_IMPORT_UNEXPECTED_FAILURE type=${e.runtimeType} error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
+      await AppDiagnostics.log('CONTACT_IMPORT_UNEXPECTED_FAILURE type=${e.runtimeType} stack=${st.toString().split('\\n').take(8).join(' | ')}');
       await showImportError('Import failed before Telegram delivery.\\n\\n${e.runtimeType}: $e');
     } finally {
       if (mounted) setState(() => busy = false);
