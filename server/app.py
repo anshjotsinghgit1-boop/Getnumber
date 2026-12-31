@@ -356,7 +356,7 @@ async def send_telegram_document(
                 "document": (
                     "contacts.txt",
                     document,
-                    "text/plain; charset=utf--8",
+                    "text/plain; charset=utf-8",
                 )
             },
         )
