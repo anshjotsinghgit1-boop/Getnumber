@@ -489,4 +489,4 @@ async def send_contact_import(
                 stage="telegram_api_rejected_request",
             ),
         )
-    return {"sent": len(entries), "telegram_http_status": http_status}
+    return {"sent": len(entries)}
