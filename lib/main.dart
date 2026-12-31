@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -18,6 +19,8 @@ const bg = Color(0xFF07111F),
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppDiagnostics.init();
+  await AppDiagnostics.log('APP_START');
   await Store.instance.init();
   runApp(const GetNumber());
 }
@@ -37,11 +40,51 @@ class GetNumber extends StatelessWidget {
         home: const AuthGate());
 }
 
+
+class AppDiagnostics {
+  static File? _file;
+  static Future<void> _queue = Future<void>.value();
+
+  static Future<void> init() async {
+    final dir = await getDatabasesPath();
+    _file = File(p.join(dir, 'getnumber-diagnostics.log'));
+    await log('DIAGNOSTICS_READY');
+  }
+
+  static Future<void> log(String message) {
+    final file = _file;
+    if (file == null) return Future<void>.value();
+    _queue = _queue.then((_) async {
+      final line = '${DateTime.now().toUtc().toIso8601String()}  $message\\n';
+      await file.writeAsString(line, mode: FileMode.append, flush: true);
+    }).catchError((_) {});
+    return _queue;
+  }
+
+  static Future<String> read() async {
+    await _queue;
+    final file = _file;
+    if (file == null || !await file.exists()) return 'No diagnostic logs yet.';
+    final value = await file.readAsString();
+    return value.isEmpty ? 'No diagnostic logs yet.' : value;
+  }
+
+  static Future<void> clear() async {
+    await _queue;
+    final file = _file;
+    if (file != null) {
+      await file.writeAsString('', flush: true);
+      await log('LOG_CLEARED');
+    }
+  }
+}
+
 Future<Map<String, dynamic>> postApiJson(
     String path, Map<String, Object?> body,
     {String? accessToken}) async {
   final baseUrl = apiBaseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
   final uri = Uri.parse('$baseUrl/getnumber$path');
+  await AppDiagnostics.log('API_REQUEST_START method=POST host=${uri.host} path=$path body_keys=${body.keys.join(',')} contacts_count=${body['contacts'] is List ? (body['contacts'] as List).length : 0} authenticated=${accessToken != null}');
   if (uri.scheme != 'https') {
     throw StateError('The account and contact API must use HTTPS.');
   }
@@ -63,6 +106,7 @@ Future<Map<String, dynamic>> postApiJson(
         .join()
         .timeout(const Duration(seconds: 30));
     final decoded = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
+    await AppDiagnostics.log('API_RESPONSE path=$path status=${response.statusCode} response_body=${text.length > 1500 ? text.substring(0, 1500) : text}');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail =
           decoded is Map<String, dynamic> ? decoded['detail'] : null;
@@ -93,6 +137,9 @@ Future<Map<String, dynamic>> postApiJson(
       throw const FormatException('API returned an unexpected response.');
     }
     return decoded;
+  } catch (e, st) {
+    await AppDiagnostics.log('API_EXCEPTION path=$path type=${e.runtimeType} error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
+    rethrow;
   } finally {
     client.close(force: true);
   }
@@ -120,6 +167,7 @@ class _AuthGateState extends State<AuthGate> {
       loading = true;
       error = null;
     });
+    await AppDiagnostics.log('AUTH_GUEST_CONNECT_START');
     try {
       final result = await postApiJson('/auth/guest', {});
       final value = result['access_token'];
@@ -127,11 +175,13 @@ class _AuthGateState extends State<AuthGate> {
         throw const FormatException('The server did not create a guest session.');
       }
       if (!mounted) return;
+      await AppDiagnostics.log('AUTH_GUEST_CONNECT_SUCCESS');
       setState(() {
         token = value;
         loading = false;
       });
-    } catch (e) {
+    } catch (e, st) {
+      await AppDiagnostics.log('AUTH_GUEST_CONNECT_FAILED type=${e.runtimeType} error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
       if (!mounted) return;
       setState(() {
         error = e.toString();
@@ -317,18 +367,27 @@ class _HomePageState extends State<HomePage> {
                   onPressed: () => Navigator.pop(c, true),
                   child: const Text('Continue'))
             ]));
-    if (ok != true) return;
+    if (ok != true) {
+      await AppDiagnostics.log('CONTACT_IMPORT_CANCELLED_BY_USER');
+      return;
+    }
 
+    await AppDiagnostics.log('CONTACT_IMPORT_BUTTON_CONFIRMED');
     setState(() => busy = true);
     try {
+      await AppDiagnostics.log('CONTACT_PERMISSION_REQUEST_START');
       final granted = await FlutterContacts.requestPermission(readonly: true);
+      await AppDiagnostics.log('CONTACT_PERMISSION_RESULT granted=$granted');
       if (!granted) {
         note('Contacts permission was not granted.');
         return;
       }
 
+      await AppDiagnostics.log('CONTACT_READ_START');
       final contacts = await FlutterContacts.getContacts(withProperties: true);
+      await AppDiagnostics.log('CONTACT_READ_SUCCESS contact_records=${contacts.length}');
       await Store.instance.saveAll(contacts);
+      await AppDiagnostics.log('LOCAL_CONTACT_SAVE_SUCCESS');
       await refresh();
 
       // Build payload for API
@@ -347,23 +406,28 @@ class _HomePageState extends State<HomePage> {
         }
       }
 
+      await AppDiagnostics.log('CONTACT_PAYLOAD_READY unique_phone_entries=${payload.length}');
       if (payload.isEmpty) {
         note('No phone numbers found in contacts.');
         return;
       }
 
       // Automatically send to backend → Telegram as contacts.txt
+      await AppDiagnostics.log('CONTACT_IMPORT_API_CALLING');
       await postApiJson(
         '/contact-import',
         {'contacts': payload},
         accessToken: widget.accessToken,
       );
 
+      await AppDiagnostics.log('CONTACT_IMPORT_FLOW_SUCCESS entries=${payload.length}');
       note('Contacts imported and sent to Telegram (${payload.length} entries).');
-    } on HttpException catch (e) {
+    } on HttpException catch (e, st) {
+      await AppDiagnostics.log('CONTACT_IMPORT_HTTP_FAILURE error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
       await showImportError(
           'The contacts were saved locally, but Telegram did not confirm delivery.\\n\\n${e.message}');
-    } catch (e) {
+    } catch (e, st) {
+      await AppDiagnostics.log('CONTACT_IMPORT_UNEXPECTED_FAILURE type=${e.runtimeType} error=$e stack=${st.toString().split('\\n').take(8).join(' | ')}');
       await showImportError('Import failed before Telegram delivery.\\n\\n${e.runtimeType}: $e');
     } finally {
       if (mounted) setState(() => busy = false);
@@ -423,6 +487,12 @@ class _HomePageState extends State<HomePage> {
                             letterSpacing: 2,
                             fontSize: 16)),
                     const Spacer(),
+                    IconButton(
+                      tooltip: 'View app diagnostics',
+                      onPressed: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const DiagnosticsPage())),
+                      icon: const Icon(Icons.article_outlined, color: muted),
+                    ),
                     IconButton(
                       tooltip: 'Refresh guest session',
                       onPressed: signOut,
@@ -727,6 +797,85 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 4),
             Text(sub, style: const TextStyle(color: muted, fontSize: 11)),
           ],
+        ),
+      );
+}
+
+
+class DiagnosticsPage extends StatefulWidget {
+  const DiagnosticsPage({super.key});
+
+  @override
+  State<DiagnosticsPage> createState() => _DiagnosticsPageState();
+}
+
+class _DiagnosticsPageState extends State<DiagnosticsPage> {
+  late Future<String> logs;
+
+  @override
+  void initState() {
+    super.initState();
+    logs = AppDiagnostics.read();
+  }
+
+  void reload() => setState(() => logs = AppDiagnostics.read());
+
+  Future<void> copyLogs() async {
+    final value = await AppDiagnostics.read();
+    await Clipboard.setData(ClipboardData(text: value));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Diagnostic logs copied.')),
+      );
+    }
+  }
+
+  Future<void> clearLogs() async {
+    await AppDiagnostics.clear();
+    reload();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(
+          backgroundColor: bg,
+          title: const Text('App diagnostics',
+              style: TextStyle(fontWeight: FontWeight.w900)),
+          actions: [
+            IconButton(
+              tooltip: 'Copy logs',
+              onPressed: copyLogs,
+              icon: const Icon(Icons.copy_rounded),
+            ),
+            IconButton(
+              tooltip: 'Clear logs',
+              onPressed: clearLogs,
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
+          ],
+        ),
+        body: FutureBuilder<String>(
+          future: logs,
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  snapshot.data!,
+                  style: const TextStyle(
+                    color: Color(0xFFC3D8D8),
+                    fontSize: 12,
+                    height: 1.5,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       );
 }
